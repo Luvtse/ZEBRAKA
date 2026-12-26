@@ -1,0 +1,20 @@
+{
+  "name": "zebraka-functions",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Modular Firebase Cloud Functions backend contract foundation for Zebraka.",
+  "main": "lib/index.js",
+  "engines": {
+    "node": "20"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@zebraka/contracts": "file:../packages/contracts"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}

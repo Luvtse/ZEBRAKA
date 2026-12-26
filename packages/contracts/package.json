@@ -1,0 +1,14 @@
+{
+  "name": "@zebraka/contracts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shared schemas, enums, response envelopes, and operation contracts for Zebraka Android, Cloud Functions, and Control Center.",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}

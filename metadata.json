@@ -1,0 +1,6 @@
+{
+  "name": "Zebraka",
+  "description": "Turn your dream into a 30-second playable story. Describe it, click through it, share it.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

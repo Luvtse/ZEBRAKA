@@ -1,0 +1,117 @@
+﻿Zebraka Project Blueprint & Implementation Roadmap
+Conclusion: Zebraka is technically feasible in Google AI Studio. The core loop—voice/text dream input → Gemini structured output → clickable scene cards → share screenshot—maps directly onto AI Studio's current Android capabilities: Firebase AI Logic for secure Gemini calls, Structured Output for locking the "playable" JSON format, and Compose capture-to-share for the social layer. The main risk is AI output stability (empty choices, invalid enums), not missing platform features. Build the schema validator and retry logic in Phase 2, not later.
+App Name & One-Line Positioning
+Zebraka — Turn your dream into a 30-second playable story. Describe it, click through it, share it.
+Full Feature Blueprint
+Feature 1: Dream Input (Voice + Text)
+What it does: User lands on a single screen with a microphone button and a text field. They can speak their dream or type it.
+Technical path:
+* Text input: standard Jetpack Compose TextField.
+* Voice input: Use ML Kit GenAI Speech Recognition API (on-device) or Gemini transcription. The on-device path avoids network latency and keeps dream content local until generation.
+* After transcription, show an editable text field so the user can fix garbled words before sending to Gemini. Dream descriptions are often fragmented; this step is non-negotiable for quality.
+Why this matters: Voice lowers the friction of "just woke up, don't want to type." The edit step prevents bad input from producing bad scenes.
+Feature 2: Dream → Playable Scene Generation (Structured Output)
+What it does: Send the dream text to Gemini with a strict JSON schema. Receive back a scene card with a title, description, mood tag, and 2–3 clickable choices.
+Technical path:
+* Use Firebase AI Logic to call Gemini from the Android app without exposing API keys.
+* Use Structured Output with response_mime_type: application/json and a response_schema. This is the only way to guarantee valid JSON; setting the MIME type alone is just a hint and can produce malformed output.
+* Schema fields (supported by Gemini structured output): scene_title (string), scene_description (string), mood (enum: eerie/joyful/absurd/tense/calm), choices (array of objects with text and next_action enum: continue/rewrite/explore).
+* Client-side validation: after receiving JSON, check choices.size >= 2 and every next_action is in the allowed enum. If validation fails, retry once automatically. Do not skip this—Gemini can occasionally return empty arrays or invalid enum values even with a schema.
+Why this matters: Without structured output, Gemini will generate prose, not clickable nodes. The schema is what makes the dream "playable."
+Feature 3: Interactive Scene Loop (Click → Generate → Click)
+What it does: User taps a choice button. The app sends the selected choice back to Gemini with the previous scene context. Gemini generates the next scene node. Repeat 2–3 times for a 30-second experience.
+Technical path:
+* Maintain a conversation history in the request: previous scene title + selected choice text + user's original dream description.
+* Each round uses the same response schema. The next_action enum controls what happens: continue generates a normal next node; rewrite asks Gemini to regenerate the current node with a different tone; explore generates a side-branch.
+* Cap the loop at 3 scenes. After the third scene, show the share button.
+Why this matters: The "generate-select-generate" loop is the core gameplay. Capping at 3 scenes keeps the experience short and shareable, matching the "30-second mini-scene" promise.
+Feature 4: Mood-Colored Scene Card
+What it does: The scene card's border and accent color change based on the mood enum returned by Gemini. Eerie = dark purple, joyful = warm yellow, absurd = bright green, tense = red, calm = blue.
+Technical path:
+* Map the mood enum to a Compose Color value.
+* Apply the color to the card border, choice button background tint, and mood tag chip.
+* This is pure UI logic; no AI call needed.
+Why this matters: Visual differentiation makes each dream feel distinct. A shared screenshot with a recognizable mood color is more memorable than plain text.
+Feature 5: Share Dream as Screenshot
+What it does: After the final scene, a "Share this dream" button captures the current scene card as an image and opens the Android share sheet.
+Technical path:
+* Use Compose captureToImage() or a capturable() modifier to render the scene card composable into an ImageBitmap.
+* Convert to PNG bytes (not JPEG—JPEG has no transparency and produces artifacts around text).
+* Write to app cache directory and share via FileProvider URI + ACTION_SEND Intent. This requires no storage permission on API 29+.
+* Apply the capture modifier to the innermost card node, not a container that includes buttons or progress indicators.
+Why this matters: Sharing is the growth loop. The screenshot should contain only the dream card—title, mood, description, and the choices the user made—not UI chrome.
+Feature 6: Local Dream History (Optional, Phase 4)
+What it does: Save generated dreams locally so the user can revisit them. No cloud sync needed for v1.
+Technical path:
+* Use Room database or simple JSON file storage in app-private directory.
+* Store: original dream text, scene title, mood, choices made, timestamp.
+* List screen shows saved dreams as small cards; tapping opens the final scene card.
+Why this matters: Dreams are personal. A local history creates a "my dream journal" feeling without the complexity of Firebase Firestore sync or authentication. Add this only after the core loop works.
+Implementation Roadmap (Phase by Phase)
+Phase 0: Setup & Skeleton (Day 1)
+Goal: A runnable Android app in AI Studio with the basic screen structure.
+Actions:
+1. Open Google AI Studio, select Android app platform.
+2. Prompt: "Create a native Android app in Kotlin + Jetpack Compose called Zebraka. Home screen has a microphone button, a text input field, and a 'Generate Dream' button. Below is an empty area for a scene card. Use Material 3."
+3. Run in the browser emulator to confirm the skeleton renders.
+4. Add the RECORD_AUDIO permission to the manifest if you plan to test voice input later.
+Exit criteria: App builds and shows the input screen without crashes.
+Phase 1: Text-Only Dream → Scene Generation (Day 2–3)
+Goal: Type a dream, get back a valid JSON scene, render it as a card with clickable choices.
+Actions:
+1. In AI Studio, prompt the Build agent to integrate Firebase AI Logic and Gemini. AI Studio can auto-provision Firebase and configure secure API calls.
+2. Define the response schema in the Gemini call. Use the schema from Feature 2 above.
+3. Prompt: "When user taps Generate, send the text to Gemini with this response schema. Parse the JSON. Render a card with scene_title, scene_description, mood as a colored chip, and choices as buttons. If JSON parsing fails or choices are fewer than 2, retry once silently."
+4. Test with 3–5 different dream descriptions in the emulator. Check that the card renders and buttons appear.
+Exit criteria: At least 4 out of 5 test dreams produce a valid card with 2+ clickable choices.
+Risk check: If Gemini returns invalid JSON or empty choices frequently, increase maxOutputTokens and simplify the schema (fewer optional fields). Complex schemas can cause InvalidArgument: 400 errors.
+Phase 2: Interactive Loop & Scene Cap (Day 4–5)
+Goal: Clicking a choice generates the next scene. After 3 scenes, the loop ends.
+Actions:
+1. Prompt: "When a choice button is tapped, send the selected choice text plus the previous scene title and the original dream text to Gemini with the same schema. Render the new scene card, replacing the old one. Track scene count. After 3 scenes, disable choice buttons and show a 'Share this dream' button."
+2. Add the next_action handling: if rewrite, regenerate the current scene with a "try a different tone" prompt; if explore, generate a side branch.
+3. Test the full loop: input → scene 1 → click → scene 2 → click → scene 3 → share button appears.
+Exit criteria: A complete 3-scene playthrough works end-to-end without manual intervention.
+Phase 3: Share Screenshot (Day 6)
+Goal: Capture the final scene card as PNG and open the share sheet.
+Actions:
+1. Prompt: "Add a capturable modifier to the scene card composable. When 'Share this dream' is tapped, capture the card to an ImageBitmap, convert to PNG, write to cache directory, and open Android share sheet with a FileProvider URI."
+2. Ensure the capture target is the card itself, not the whole screen. The share button and any progress indicators must be outside the captured composable.
+3. Test on emulator: tap share, verify the image in the share preview contains only the dream card.
+Exit criteria: Share sheet opens with a PNG that shows the scene title, mood color, description, and the choices made.
+Phase 4: Voice Input + Edit Step (Day 7–8)
+Goal: Speak a dream, get transcribed text, edit it, then generate.
+Actions:
+1. Integrate ML Kit GenAI Speech Recognition API for on-device transcription.
+2. Prompt: "Add a microphone button that starts speech recognition. Show partial transcription while recording. When recording stops, populate the text field with the final transcription and let the user edit it before tapping Generate."
+3. Test with a short spoken dream in the emulator (if microphone access works) or on a physical device via ADB install.
+Exit criteria: Voice input produces editable text that can be sent to generation.
+Fallback: If ML Kit speech recognition is unavailable in your AI Studio environment, keep text-only input for v1 and add voice in a later iteration. The core dream-to-scene loop does not depend on voice.
+Phase 5: Local History & Polish (Day 9–10)
+Goal: Save dreams locally, add a history list, polish mood colors and animations.
+Actions:
+1. Add Room or JSON file storage for completed dreams.
+2. Add a history screen accessible from the home screen.
+3. Refine mood color mapping (ensure contrast for text readability).
+4. Add a subtle fade-in animation when a new scene card appears.
+5. Test on a physical device via AI Studio's ADB install or Play Store internal testing.
+Exit criteria: User can generate a dream, play through it, share it, and find it again in history after closing and reopening the app.
+Technical Risk Register
+Risk
+	Likelihood
+	Mitigation
+	Gemini returns invalid JSON or empty choices
+	Medium
+	Client-side validator + automatic retry once; simplify schema if frequent
+	Voice transcription inaccurate for dream descriptions
+	Medium
+	Editable text field after transcription; text-only fallback always available
+	Share screenshot captures blank or half-drawn card
+	Low
+	Ensure card content is resolved before share button is reachable; use PNG not JPEG
+	Firebase AI Logic setup fails in AI Studio
+	Low
+	AI Studio auto-provisions; if blocked, use text-only prototype and add AI later
+	Scene loop feels repetitive after 2 clicks
+	Medium
+	Cap at 3 scenes; use rewrite action to offer "try different tone" option
